@@ -33,6 +33,7 @@ const OUT = 'docs/levels';
 const WALL_VARIANTS: [string, number][] = [['wall-orange', 0], ['wall-teal', 0], ['wall-orange', 230], ['wall-orange', -25], ['wall-teal', 90], ['wall-orange', 60]];
 const ITEM_SPRITES: Record<ItemKind, string> = {
   food: 'food', cider: 'cider', potion: 'potion', key: 'key', treasure: 'treasure-gold', amulet: 'amulet', poison: 'poison', it: 'it',
+  power: 'potion', // the game draws it recoloured gold (ART in src/render/sprites.ts); the catalog uses the plain potion
 };
 
 type Rgb = [number, number, number];

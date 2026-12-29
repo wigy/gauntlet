@@ -2,10 +2,11 @@ import {
   ACID_HIT_COOLDOWN, ACTIVE_RANGE, AMULET_NAMES, AMULET_TIME, AMULETS, BREAKABLE_HITS, CIDER_HEALTH, DEATH_DRAIN_CAP,
   DIZZY_TIME, DRAGON_POINTS, ENTITY_RADIUS, MAGIC_STUN, SUPER_SHOTS, FOOD_HEALTH, FORCE_FIELD_DPS, FORCE_FIELD_PERIOD, GENERATOR_HP_PER_RANK,
   HEALTH_DRAIN_PER_SEC, HERO_ORDER, HEROES, JOIN_HEALTH, LOW_HEALTH_WARNING, MAX_MONSTERS, MAX_SHOTS_PER_PLAYER,
-  MELEE_COOLDOWN, MONSTERS, MONSTER_HIT_COOLDOWN, POISON_HEALTH, SHOT_COOLDOWN, SHOT_RADIUS, STUN_GRACE, STUN_TIME,
+  MELEE_COOLDOWN, MONSTERS, MONSTER_HIT_COOLDOWN, POISON_HEALTH, POWER_ARMOR, POWER_ARMOR_CAP, POWER_FIGHT, POWER_MAGIC,
+  POWER_NAMES, POWER_SHOT, POWER_SHOT_SPEED, POWER_SPEED, POWERS, SHOT_COOLDOWN, SHOT_RADIUS, STUN_GRACE, STUN_TIME,
   THIEF_INTERVAL, THIEF_STEAL_POINTS, TREASURE_POINTS, TURN_TIME, WALLS_TO_EXITS_TIME,
 } from './defs';
-import type { AmuletKind, HeroClass, HeroDef, ItemKind, MonsterDef, MonsterKind } from './defs';
+import type { AmuletKind, HeroClass, HeroDef, ItemKind, MonsterDef, MonsterKind, PowerKind } from './defs';
 import { Tile, isEmptyLevel, isSolid, levelTitle, mod, parseLevel, populate, tileAt } from './level';
 import type { LevelData } from './level';
 import { Rng } from './rng';
@@ -60,12 +61,21 @@ export interface Player {
   it: boolean;
   /** Tile index of the transporter the hero arrived on, which doesn't fire again until they step off it. */
   portedTo: number;
+  /** Permanent power potions: kept across levels, lost on death. */
+  powers: PowerKind[];
 }
 
 /** The Gauntlet II fields of a fresh player. */
-function freshEffects(): Pick<Player, 'stun' | 'stunGrace' | 'dizzy' | 'amulet' | 'amuletTime' | 'it' | 'portedTo'> {
-  return { stun: 0, stunGrace: 0, dizzy: 0, amulet: null, amuletTime: 0, it: false, portedTo: -1 };
+function freshEffects(): Pick<Player, 'stun' | 'stunGrace' | 'dizzy' | 'amulet' | 'amuletTime' | 'it' | 'portedTo' | 'powers'> {
+  return { stun: 0, stunGrace: 0, dizzy: 0, amulet: null, amuletTime: 0, it: false, portedTo: -1, powers: [] };
 }
+
+const speedOf = (p: Player): number => p.def.speed * (p.powers.includes('speed') ? POWER_SPEED : 1);
+const armorOf = (p: Player): number => Math.min(POWER_ARMOR_CAP, p.def.armor + (p.powers.includes('armor') ? POWER_ARMOR : 0));
+const shotDamageOf = (p: Player): number => p.def.shotDamage * (p.powers.includes('shotPower') ? POWER_SHOT : 1);
+const shotSpeedOf = (p: Player): number => p.def.shotSpeed * (p.powers.includes('shotSpeed') ? POWER_SHOT_SPEED : 1);
+const meleeOf = (p: Player): number => p.def.meleeDamage * (p.powers.includes('fight') ? POWER_FIGHT : 1);
+const magicOf = (p: Player): number => p.def.magic * (p.powers.includes('magic') ? POWER_MAGIC : 1);
 
 /** Force fields are all on or all off together, on for the first half of each period. */
 export function forceFieldOn(time: number): boolean {
@@ -443,11 +453,11 @@ export class Game {
     if (input.fire && !stunned) {
       if (p.shotCooldown <= 0 && this.shots.filter((s) => s.owner === p.slot).length < MAX_SHOTS_PER_PLAYER) {
         const len = Math.hypot(p.fx, p.fy) || 1;
-        const vx = (p.fx / len) * p.def.shotSpeed;
-        const vy = (p.fy / len) * p.def.shotSpeed;
+        const vx = (p.fx / len) * shotSpeedOf(p);
+        const vy = (p.fy / len) * shotSpeedOf(p);
         const sup = p.amulet === 'supershot';
         this.shots.push({
-          kind: sup ? 'super' : 'arrow', owner: p.slot, x: p.x, y: p.y, vx, vy, damage: p.def.shotDamage * (sup ? 2 : 1), ttl: 2,
+          kind: sup ? 'super' : 'arrow', owner: p.slot, x: p.x, y: p.y, vx, vy, damage: shotDamageOf(p) * (sup ? 2 : 1), ttl: 2,
           bounces: p.amulet === 'reflect' ? 3 : 0,
         });
         p.shotCooldown = SHOT_COOLDOWN;
@@ -462,7 +472,7 @@ export class Game {
 
     if ((dx || dy) && p.turn <= 0) {
       const len = Math.hypot(dx, dy);
-      const sp = (p.def.speed * TICK) / len;
+      const sp = (speedOf(p) * TICK) / len;
       this.movePlayerAxis(p, dx * sp, 0);
       this.movePlayerAxis(p, 0, dy * sp);
     }
@@ -569,7 +579,7 @@ export class Game {
     if (blocker) {
       if (p.meleeCooldown <= 0 && !blocker.def.tough) {
         p.meleeCooldown = MELEE_COOLDOWN;
-        this.damageMonster(blocker, p.def.meleeDamage, p);
+        this.damageMonster(blocker, meleeOf(p), p);
       }
       return;
     }
@@ -577,7 +587,7 @@ export class Game {
     if (gen) {
       if (p.meleeCooldown <= 0) {
         p.meleeCooldown = MELEE_COOLDOWN;
-        this.damageGenerator(gen, p.def.meleeDamage, p);
+        this.damageGenerator(gen, meleeOf(p), p);
       }
       return;
     }
@@ -629,6 +639,19 @@ export class Game {
           this.say(`${this.who(p)} has ${AMULET_NAMES[kind].toLowerCase()}`);
           break;
         }
+        case 'power': {
+          const missing = POWERS.filter((k) => !p.powers.includes(k));
+          if (missing.length) {
+            const kind = this.rng.pick(missing);
+            p.powers.push(kind);
+            this.sfx('amulet');
+            this.say(`${this.who(p)} has ${POWER_NAMES[kind].toLowerCase()}`);
+          } else {
+            p.score += TREASURE_POINTS;
+            this.sfx('pickup');
+          }
+          break;
+        }
         case 'poison':
           this.hurtPlayer(p, POISON_HEALTH, false);
           p.dizzy = DIZZY_TIME;
@@ -652,7 +675,7 @@ export class Game {
     p.potions--;
     this.events.push({ type: 'flash' });
     this.sfx('magic');
-    const power = 6 * p.def.magic;
+    const power = 6 * magicOf(p);
     for (const m of this.monsters) {
       if (m.dead || !this.inMagicRange(p, m.x, m.y)) continue;
       if (m.kind === 'death') this.killMonster(m, p, 1000);
@@ -670,11 +693,12 @@ export class Game {
 
   private hurtPlayer(p: Player, amount: number, armored = true): void {
     if (!p.alive || (armored && p.amulet === 'invulnerability')) return;
-    p.health -= armored ? amount * (1 - p.def.armor) : amount;
+    p.health -= armored ? amount * (1 - armorOf(p)) : amount;
     if (armored) this.sfx('hurt');
     if (p.health <= 0) {
       p.health = 0;
       p.alive = false;
+      p.powers = [];
       this.sfx('die');
       this.say(`${this.who(p)} has died`);
       return;

@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { Game, TICK, forceFieldOn } from '../src/core/game';
 import type { PlayerInput } from '../src/core/game';
-import { BREAKABLE_HITS, FORCE_FIELD_PERIOD, JOIN_HEALTH, STUN_TIME, WALLS_TO_EXITS_TIME } from '../src/core/defs';
+import {
+  BREAKABLE_HITS, FORCE_FIELD_PERIOD, HEROES, JOIN_HEALTH, POWER_ARMOR, POWER_SHOT, POWER_SHOT_SPEED, POWER_SPEED, POWERS, STUN_TIME,
+  TREASURE_POINTS, WALLS_TO_EXITS_TIME,
+} from '../src/core/defs';
 import { Tile, bfsDistances, levelToText, parseLevel, populate } from '../src/core/level';
 
 const idle: PlayerInput = { dx: 0, dy: 0, fire: false, magic: false };
@@ -21,12 +24,12 @@ const tileAt = (game: Game, x: number, y: number) => game.level.tiles[y * game.l
 
 describe('Gauntlet II levels', () => {
   it('reads and writes the new tiles and headers', () => {
-    const text = `name: T\nwrap: none\nrank: 2\nstyle: g2\nthief: yes\n---\n#########\n#S^%*~@=#\n#ABIUZHYu\n#########\n`;
+    const text = `name: T\nwrap: none\nrank: 2\nstyle: g2\nthief: yes\n---\n#########\n#S^%*~@=#\n#ABIUZHYu\n#Q#######\n#########\n`;
     const lvl = parseLevel(text);
     expect(lvl.style).toBe('g2');
     expect(lvl.thief).toBe(true);
     expect([...lvl.tiles.slice(11, 17)]).toEqual([Tile.Trap, Tile.TrapWall, Tile.Breakable, Tile.Stun, Tile.Transporter, Tile.ForceField]);
-    expect(lvl.items.map((i) => i.kind)).toEqual(['amulet', 'poison', 'it']);
+    expect(lvl.items.map((i) => i.kind)).toEqual(['amulet', 'poison', 'it', 'power']);
     expect(lvl.monsters.map((m) => m.kind)).toEqual(['supersorcerer', 'dragon', 'thief', 'acid']);
     expect(levelToText(lvl)).toBe(text);
   });
@@ -53,7 +56,23 @@ describe('Gauntlet II levels', () => {
       for (const m of l.monsters) kinds.add(m.kind);
       for (const i of l.items) kinds.add(i.kind);
     }
-    for (const k of ['acid', 'dragon', 'amulet', 'poison', 'it']) expect(kinds).toContain(k);
+    for (const k of ['acid', 'dragon', 'amulet', 'poison', 'it', 'power']) expect(kinds).toContain(k);
+  });
+
+  it('places power potions only on Gauntlet II levels from level 5, at most one', () => {
+    const body = `${'#'.repeat(30)}\n${Array.from({ length: 20 }, () => `#${'.'.repeat(28)}#`).join('\n')}\n#${'.'.repeat(27)}E#\n${'#'.repeat(30)}\n`;
+    for (let seed = 1; seed < 40; seed++) {
+      const g1 = parseLevel(`---\n${body}`);
+      populate(g1, seed, 12);
+      expect(g1.items.some((i) => i.kind === 'power')).toBe(false);
+      const early = parseLevel(`style: g2\n---\n${body}`);
+      populate(early, seed, 4);
+      expect(early.items.some((i) => i.kind === 'power')).toBe(false);
+      // At most one per level.
+      const g2 = parseLevel(`style: g2\n---\n${body}`);
+      populate(g2, seed, 12);
+      expect(g2.items.filter((i) => i.kind === 'power').length).toBeLessThanOrEqual(1);
+    }
   });
 });
 
@@ -173,6 +192,93 @@ describe('Gauntlet II items and monsters', () => {
     run(game, { dx: 1, fire: true }, 60);
     expect(dragon.dead).toBe(false);
     expect(dragon.hp).toBeLessThan(60);
+  });
+});
+
+describe('Gauntlet II power potions', () => {
+  const heroX = (game: Game, ticks: number) => {
+    const p = game.players[0]!;
+    const x0 = p.x;
+    run(game, { dx: 1 }, ticks);
+    return p.x - x0;
+  };
+  const corridor = `---\n${'#'.repeat(40)}\n#S${'.'.repeat(36)}E#\n${'#'.repeat(40)}\n`;
+
+  it('picks up one new power and removes the item', () => {
+    const game = joined(`---\n#######\n#SQ..E#\n#######\n`);
+    run(game, { dx: 1 }, 20);
+    const p = game.players[0]!;
+    expect(p.powers).toHaveLength(1);
+    expect(POWERS).toContain(p.powers[0]);
+    expect([...game.items.values()].some((i) => i.kind === 'power')).toBe(false);
+  });
+
+  it('speed makes the hero walk 15% further', () => {
+    const plain = joined(corridor);
+    run(plain, { dx: 1 }, 10); // turn first
+    const base = heroX(plain, 60);
+    const fast = joined(corridor);
+    fast.players[0]!.powers.push('speed');
+    run(fast, { dx: 1 }, 10);
+    expect(heroX(fast, 60) / base).toBeCloseTo(POWER_SPEED, 1);
+  });
+
+  it('armor reduces damage taken', () => {
+    const hit = (powers: ('armor')[]) => {
+      const game = joined(`---\n#########\n#SG....E#\n#########\n`);
+      const p = game.players[0]!;
+      p.powers.push(...powers);
+      const before = p.health;
+      run(game, {}, 30);
+      return before - p.health;
+    };
+    const plain = hit([]);
+    const armored = hit(['armor']);
+    expect(plain).toBeGreaterThan(0);
+    expect(armored).toBeLessThan(plain);
+    expect(armored / plain).toBeCloseTo((1 - HEROES.warrior.armor - POWER_ARMOR) / (1 - HEROES.warrior.armor), 1);
+  });
+
+  it('shot power and shot speed scale the shot', () => {
+    const game = joined(corridor);
+    const p = game.players[0]!;
+    p.powers.push('shotPower', 'shotSpeed');
+    run(game, { dx: 1, fire: true }, 15);
+    const shot = game.shots.find((s) => s.owner === p.slot)!;
+    expect(shot.damage).toBeCloseTo(p.def.shotDamage * POWER_SHOT);
+    expect(Math.hypot(shot.vx, shot.vy)).toBeCloseTo(p.def.shotSpeed * POWER_SHOT_SPEED);
+  });
+
+  it('gives points instead of a seventh power', () => {
+    const game = joined(`---\n#######\n#SQ..E#\n#######\n`);
+    const p = game.players[0]!;
+    p.powers.push(...POWERS);
+    const score = p.score;
+    run(game, { dx: 1 }, 20);
+    expect(p.powers).toHaveLength(POWERS.length);
+    expect(p.score).toBe(score + TREASURE_POINTS);
+  });
+
+  it('keeps powers across levels and loses them on death', () => {
+    const level = `---\n#######\n#S...E#\n#######\n`;
+    const game = joined(level);
+    const p = game.players[0]!;
+    p.powers.push('armor', 'fight');
+    game.loadLevel(2);
+    expect(game.levelNumber).toBe(2);
+    expect(p.powers).toEqual(['armor', 'fight']);
+    p.health = 1;
+    (game as unknown as { hurtPlayer(p: unknown, n: number): void }).hurtPlayer(p, 100);
+    expect(p.alive).toBe(false);
+    expect(p.powers).toEqual([]);
+    run(game, { fire: true }, 2);
+    expect(p.powers).toEqual([]);
+  });
+
+  it('does not let a shot destroy a power potion', () => {
+    const game = joined(`---\n##########\n#S.Q.....#\n#######E##\n`);
+    run(game, { dx: 1, fire: true }, 40);
+    expect([...game.items.values()].some((i) => i.kind === 'power')).toBe(true);
   });
 });
 

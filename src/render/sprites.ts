@@ -1,3 +1,4 @@
+import type { ItemKind, MonsterKind } from '../core/defs';
 import { mod } from '../core/level';
 
 /**
@@ -119,10 +120,36 @@ export class Sprites {
   }
 }
 
+/**
+ * Items and monsters that have no sprite of their own: a recoloured copy of another sprite. The renderer, the 3D view
+ * and the editor look an image up here first.
+ */
+export const ART: Partial<Record<ItemKind | MonsterKind, { sprite: SpriteName; hue: number }>> = {
+  power: { sprite: 'potion', hue: 200 },
+};
+
+const hueCache = new WeakMap<CanvasImageSource, Map<number, HTMLCanvasElement>>();
+
+/** A copy of the image with its hues rotated by `deg` degrees. Cached per image and angle. */
+export function hueRotated(img: HTMLImageElement | HTMLCanvasElement, deg: number): HTMLCanvasElement {
+  let byAngle = hueCache.get(img);
+  if (!byAngle) hueCache.set(img, (byAngle = new Map()));
+  const cached = byAngle.get(deg);
+  if (cached) return cached;
+  const canvas = document.createElement('canvas');
+  canvas.width = img.width;
+  canvas.height = img.height;
+  const ctx = canvas.getContext('2d')!;
+  ctx.filter = `hue-rotate(${deg}deg)`;
+  ctx.drawImage(img, 0, 0);
+  byAngle.set(deg, canvas);
+  return canvas;
+}
+
 const silhouettes = new WeakMap<CanvasImageSource, Map<string, HTMLCanvasElement>>();
 
 /** The sprite's shape filled with one colour, for hit flashes. Cached per image and colour. */
-export function silhouette(img: HTMLImageElement, color: string): HTMLCanvasElement {
+export function silhouette(img: HTMLImageElement | HTMLCanvasElement, color: string): HTMLCanvasElement {
   let byColor = silhouettes.get(img);
   if (!byColor) silhouettes.set(img, (byColor = new Map()));
   const cached = byColor.get(color);

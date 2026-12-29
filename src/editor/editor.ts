@@ -1,9 +1,9 @@
 import { MONSTERS } from '../core/defs';
-import type { MonsterKind } from '../core/defs';
+import type { ItemKind, MonsterKind } from '../core/defs';
 import { LEGEND, MAX_LEVEL_SIZE, Tile, bfsDistances, parseLevel } from '../core/level';
 import { drawTileOverlay } from '../render/tiles';
 import type { LevelSetId, LevelSetInfo } from '../net/protocol';
-import { Sprites } from '../render/sprites';
+import { ART, Sprites, hueRotated } from '../render/sprites';
 import { confirmDialog } from '../ui/dialog';
 import type { SpriteName } from '../render/sprites';
 import './editor.css';
@@ -41,7 +41,7 @@ interface ToolDef {
 }
 
 const { TILE_CHARS, ITEM_CHARS, GENERATOR_CHARS, MONSTER_CHARS } = LEGEND;
-const ITEM_SPRITES: Record<string, SpriteName> = { F: 'food', C: 'cider', P: 'potion', K: 'key', T: 'treasure-gold', A: 'amulet', B: 'poison', I: 'it' };
+const ITEM_SPRITES: Record<string, SpriteName> = { F: 'food', C: 'cider', P: 'potion', K: 'key', T: 'treasure-gold', A: 'amulet', B: 'poison', I: 'it', Q: 'potion' };
 /** Gauntlet II tiles that are drawn as walls with something on top. */
 const WALL_CHARS = new Set(['#', '%', '*']);
 const title = (s: string) => s[0].toUpperCase() + s.slice(1);
@@ -504,8 +504,11 @@ export class Editor {
 
   /** One grid cell: floor or wall underneath, then whatever stands on it. Also used for the palette icons. */
   private drawCell(ctx: CanvasRenderingContext2D, ch: string, px: number, py: number, s: number): void {
-    const sprite = (name: SpriteName, scale = 0.92, ox = 0, oy = 0) => {
-      const img = this.sprites.get(name);
+    const sprite = (name: SpriteName | MonsterKind | ItemKind, scale = 0.92, ox = 0, oy = 0) => {
+      // Items and monsters without a sprite of their own are a recoloured copy of another one.
+      const art = ART[name as ItemKind | MonsterKind];
+      const base = this.sprites.get(art?.sprite ?? (name as SpriteName));
+      const img = base && art ? hueRotated(base, art.hue) : base;
       const size = s * scale;
       if (img) ctx.drawImage(img, px + (s - size) / 2 + ox * s, py + (s - size) / 2 + oy * s, size, size);
       return !!img;
@@ -557,7 +560,7 @@ export class Editor {
       ctx.stroke();
       if (!sprite('warrior', 0.8)) this.label(ctx, 'S', cx, cy, s, '#ffd877');
     } else if (ITEM_SPRITES[ch]) {
-      sprite(ITEM_SPRITES[ch], 0.8);
+      sprite(ITEM_CHARS[ch] === 'power' ? 'power' : ITEM_SPRITES[ch], 0.8);
     } else if (GENERATOR_CHARS[ch]) {
       const kind = GENERATOR_CHARS[ch];
       if (!sprite('generator', 0.95)) {
