@@ -10,6 +10,21 @@ import type { AmuletKind, HeroClass, ItemKind, MonsterKind } from '../core/defs'
 export const WS_PATH = '/ws';
 export const MAX_NAME_LENGTH = 16;
 
+/** Tiles go over the wire as one base-36 character each, so there can be at most 36 tile types. */
+export const MAX_TILE_TYPES = 36;
+
+export function encodeTiles(tiles: ArrayLike<number>): string {
+  let s = '';
+  for (let i = 0; i < tiles.length; i++) s += tiles[i].toString(36);
+  return s;
+}
+
+export function decodeTiles(s: string): Uint8Array {
+  const out = new Uint8Array(s.length);
+  for (let i = 0; i < s.length; i++) out[i] = parseInt(s[i], 36);
+  return out;
+}
+
 export type ClientMessage =
   /** First message. `id` is the saved player id from a previous visit, if any. */
   | { t: 'hello'; id: string | null }
@@ -83,7 +98,7 @@ export interface LevelInfo {
   height: number;
   wrapX: boolean;
   wrapY: boolean;
-  /** One digit per tile (see Tile in core/level.ts), row by row. */
+  /** One base-36 character per tile (see Tile in core/level.ts), row by row. */
   tiles: string;
 }
 

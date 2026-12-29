@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Game, TICK } from '../src/core/game';
+import { decodeTiles } from '../src/net/protocol';
 import type { ServerMessage, Snapshot } from '../src/net/protocol';
 import { Lobby } from '../server/lobby';
 import type { Client } from '../server/lobby';
@@ -109,6 +110,7 @@ describe('Lobby', () => {
     expect(a.last('room')!.room!.state).toBe('playing');
     ticks(4);
     expect(a.last('level')!.level.number).toBe(1);
+    expect(decodeTiles(a.last('level')!.level.tiles)).toEqual(gameOf(a.client).level.tiles);
     const snap = a.last('state') as Snapshot;
     expect(snap.you).toBe(a.client.id);
     expect(snap.players.map((p) => p[2])).toEqual(['Alice', 'Bob']);
