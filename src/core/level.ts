@@ -12,6 +12,7 @@ import type { ItemKind, MonsterKind } from './defs';
  *   ---
  *   <grid rows, all the same length>
  *
+ * Items: F food, C cider, P potion, K key, T treasure, A amulet, B poison, I the It ball, Q permanent power potion.
  * Grid legend: see TILE_CHARS / ITEM_CHARS / GENERATOR_CHARS / MONSTER_CHARS below.
  * A level with no starts and no entities (e.g. an imported wall-only map) gets populated by `populate()`.
  */
@@ -78,7 +79,7 @@ const TILE_CHARS: Record<string, Tile> = {
   '#': Tile.Wall, '.': Tile.Floor, ' ': Tile.Floor, E: Tile.Exit, D: Tile.Door,
   '^': Tile.Trap, '%': Tile.TrapWall, '*': Tile.Breakable, '~': Tile.Stun, '@': Tile.Transporter, '=': Tile.ForceField,
 };
-const ITEM_CHARS: Record<string, ItemKind> = { F: 'food', C: 'cider', P: 'potion', K: 'key', T: 'treasure', A: 'amulet', B: 'poison', I: 'it' };
+const ITEM_CHARS: Record<string, ItemKind> = { F: 'food', C: 'cider', P: 'potion', K: 'key', T: 'treasure', A: 'amulet', B: 'poison', I: 'it', Q: 'power' };
 const GENERATOR_CHARS: Record<string, MonsterKind> = { g: 'ghost', r: 'grunt', d: 'demon', l: 'lobber', o: 'sorcerer', x: 'death', u: 'supersorcerer' };
 const MONSTER_CHARS: Record<string, MonsterKind> = {
   G: 'ghost', R: 'grunt', M: 'demon', L: 'lobber', O: 'sorcerer', X: 'death', U: 'supersorcerer', Z: 'dragon', H: 'thief', Y: 'acid',
@@ -369,5 +370,10 @@ export function populate(level: LevelData, seed: number, depth: number): void {
       const p = take(3);
       if (p) level.items.push({ kind, x: p.x, y: p.y });
     }
+  }
+  // Drawn last, so every other placement stays as it was before power potions existed.
+  if (g2 && depth >= 5 && rng.chance(0.4)) {
+    const p = take(6);
+    if (p) level.items.push({ kind: 'power', x: p.x, y: p.y });
   }
 }

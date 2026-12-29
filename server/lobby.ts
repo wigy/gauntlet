@@ -399,7 +399,7 @@ export class Lobby {
         if (!p) continue;
         snap.players.push([
           p.slot, p.controller, p.name, p.hero, r3(p.x), r3(p.y), p.fx, p.fy, Math.ceil(p.health), p.score, p.keys, p.potions, p.alive ? 1 : 0,
-          p.stun > 0 ? 1 : 0, p.dizzy > 0 ? 1 : 0, p.amulet ?? '', Math.ceil(p.amuletTime), p.it ? 1 : 0,
+          p.stun > 0 ? 1 : 0, p.dizzy > 0 ? 1 : 0, p.amulet ?? '', Math.ceil(p.amuletTime), p.it ? 1 : 0, p.powers.join(','),
         ]);
       }
       for (const m of game.monsters) {

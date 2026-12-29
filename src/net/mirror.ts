@@ -1,4 +1,5 @@
 import { HEROES, MONSTERS } from '../core/defs';
+import type { PowerKind } from '../core/defs';
 import type { GameState, Generator, Item, Monster, Player, Shot } from '../core/game';
 import { Tile, mod } from '../core/level';
 import type { LevelData } from '../core/level';
@@ -68,16 +69,17 @@ export class Mirror {
     this.time = s.time;
 
     const players: (Player | null)[] = [null, null, null, null];
-    for (const [slot, controller, name, hero, x, y, fx, fy, health, score, keys, potions, alive, stun, dizzy, amulet, amuletTime, it] of s.players) {
+    for (const [slot, controller, name, hero, x, y, fx, fy, health, score, keys, potions, alive, stun, dizzy, amulet, amuletTime, it, powers] of s.players) {
       const old = this.players[slot];
       const p: Player = old && old.controller === controller ? old : {
         slot, controller, name, hero, def: HEROES[hero], x, y, fx, fy, turn: 0, health, score, keys, potions, alive: !!alive,
         shotCooldown: 0, meleeCooldown: 0, drainAcc: 0, warned: 0, prevMagic: false,
-        stun: 0, stunGrace: 0, dizzy: 0, amulet: null, amuletTime: 0, it: false, portedTo: -1,
+        stun: 0, stunGrace: 0, dizzy: 0, amulet: null, amuletTime: 0, it: false, portedTo: -1, powers: [],
       };
       Object.assign(p, {
         name, hero, def: HEROES[hero], x, y, fx, fy, health, score, keys, potions, alive: !!alive,
         stun: stun ? 1 : 0, dizzy: dizzy ? 1 : 0, amulet: amulet || null, amuletTime, it: !!it,
+        powers: powers ? (powers.split(',') as PowerKind[]) : [],
       });
       players[slot] = p;
     }

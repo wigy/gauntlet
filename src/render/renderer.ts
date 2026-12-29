@@ -1,5 +1,5 @@
 import { AMULET_NAMES, HERO_ORDER, HEROES, JOIN_HEALTH, LOW_HEALTH_WARNING, MONSTERS } from '../core/defs';
-import type { ItemKind } from '../core/defs';
+import type { ItemKind, MonsterKind, PowerKind } from '../core/defs';
 import { Tile, isSolid, isWallLike, levelTitle, mod, tileAt } from '../core/level';
 import { forceFieldOn } from '../core/game';
 import type { Game, Generator, Monster, Player, Shot } from '../core/game';
@@ -7,7 +7,7 @@ import { drawTileOverlay } from './tiles';
 import { Particles, edgeShades, glow, rockImage, shadowBlob, vignette } from './fx';
 import { FirstPersonView } from './firstperson';
 import type { Billboard } from './firstperson';
-import { Sprites, isWalker, silhouette, walkDir } from './sprites';
+import { ART, Sprites, hueRotated, isWalker, silhouette, walkDir } from './sprites';
 import type { SpriteName } from './sprites';
 
 const WALL_COLORS = ['#c0602a', '#3a8a8a', '#7a4ac0', '#a03030', '#4a8a3a', '#b08a2a', '#4a5ab0'];
@@ -17,9 +17,14 @@ const TITLE_FONT = `'Cinzel', 'Trajan Pro', Georgia, serif`;
 const UI_FONT = `'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif`;
 const ITEM_SPRITES: Record<ItemKind, SpriteName> = {
   food: 'food', cider: 'cider', potion: 'potion', key: 'key', treasure: 'treasure-gold', amulet: 'amulet', poison: 'poison', it: 'it',
+  power: 'potion', // recoloured through ART
 };
 const ITEM_GLOW: Record<ItemKind, string> = {
   food: '#ffb070', cider: '#ffd070', potion: '#70a8ff', key: '#ffe060', treasure: '#ffd040', amulet: '#ffe8a0', poison: '#80ff60', it: '#ffffff',
+  power: '#ffc040',
+};
+const POWER_LABELS: Record<PowerKind, string> = {
+  armor: 'Armor', magic: 'Magic', shotPower: 'Shot power', shotSpeed: 'Shot speed', fight: 'Fight', speed: 'Speed',
 };
 /** Light a hero carries, in tiles. Everything further away fades towards AMBIENT. */
 const HERO_LIGHT = 8;
@@ -614,13 +619,19 @@ export class Renderer {
 
   private drawItem(kind: ItemKind, px: number, py: number): void {
     const { ctx, tile } = this;
-    const img = this.sprites.get(ITEM_SPRITES[kind]);
+    const img = this.itemImage(kind, false);
     if (img) {
       this.drawSprite(img, px, py, tile * 0.9, false);
       return;
     }
     const r = tile * 0.3;
     switch (kind) {
+      case 'power':
+        this.circle(px, py + r * 0.2, r * 0.7, '#e0a020');
+        ctx.fillStyle = '#ffe8a0';
+        ctx.fillRect(px - r * 0.2, py - r * 0.9, r * 0.4, r * 0.6);
+        this.star(px, py + r * 0.2, r * 0.45, '#fff4c0');
+        break;
       case 'food':
         this.circle(px - r * 0.2, py, r * 0.8, '#b06020');
         ctx.fillStyle = '#f0f0e0';
@@ -905,15 +916,28 @@ export class Renderer {
    * front-facing sprite, mirrored when facing left. `phase` advances one frame per unit while walking; null is standing.
    * With `hd`, the HD image when it has loaded.
    */
-  private look(name: SpriteName, fx: number, fy: number, phase: number | null, hd = false): { img: HTMLImageElement; flip: boolean } | null {
+  private look(name: SpriteName | MonsterKind, fx: number, fy: number, phase: number | null, hd = false): { img: HTMLImageElement | HTMLCanvasElement; flip: boolean } | null {
+    const art = ART[name as MonsterKind];
+    if (art) {
+      const base = this.hdOr(art.sprite, hd) ?? this.sprites.get(art.sprite);
+      return base ? { img: hueRotated(base, art.hue), flip: fx < 0 } : null;
+    }
     if (isWalker(name)) {
       const { dir, flip } = walkDir(fx, fy);
       const frame = phase === null ? 1 : WALK_CYCLE[Math.floor(phase) % WALK_CYCLE.length];
       const img = this.hdOr(`${name}-${dir}-${frame}`, hd) ?? this.sprites.walk(name, dir, frame);
       if (img) return { img, flip };
     }
-    const img = this.hdOr(name, hd) ?? this.sprites.get(name);
+    const img = this.hdOr(name, hd) ?? this.sprites.get(name as SpriteName);
     return img ? { img, flip: fx < 0 } : null;
+  }
+
+  /** An item's image: its own sprite, or a recoloured one from ART. Undefined until loaded. */
+  private itemImage(kind: ItemKind, hd: boolean): HTMLImageElement | HTMLCanvasElement | undefined {
+    const art = ART[kind];
+    const name = art?.sprite ?? ITEM_SPRITES[kind];
+    const img = this.hdOr(name, hd) ?? this.sprites.get(name);
+    return img && art ? hueRotated(img, art.hue) : img;
   }
 
   /** The HD image for a sprite file if `hd` is set and it has loaded. */
@@ -985,7 +1009,7 @@ export class Renderer {
     ctx.fillText(text, px, py + 0.5);
   }
 
-  private drawHitFlash(o: object, img: HTMLImageElement, px: number, py: number, size: number, flip: boolean, now: number, sy = 1, color = '#ffffff'): void {
+  private drawHitFlash(o: object, img: HTMLImageElement | HTMLCanvasElement, px: number, py: number, size: number, flip: boolean, now: number, sy = 1, color = '#ffffff'): void {
     const at = this.hitAt.get(o);
     if (at === undefined) return;
     const k = 1 - (now - at) / HIT_FLASH;
@@ -1406,7 +1430,7 @@ export class Renderer {
     for (const [key, it] of game.items) {
       const dx = game.dxw(eye.x, it.x + 0.5);
       const dy = game.dyw(eye.y, it.y + 0.5);
-      const img = this.hdOr(ITEM_SPRITES[it.kind], hd) ?? this.sprites.get(ITEM_SPRITES[it.kind]);
+      const img = this.itemImage(it.kind, hd);
       if (img && near(dx, dy)) out.push({ dx, dy, img, flip: false, size: 0.42, lift: 0.04 + 0.03 * Math.sin(now * 2.6 + key * 0.7), alpha: 1 });
     }
     const gen = this.hdOr('generator', hd) ?? this.sprites.get('generator');
@@ -1665,6 +1689,14 @@ export class Renderer {
       ctx.font = `400 11px ${UI_FONT}`;
       ctx.fillStyle = 'rgba(220,215,235,0.3)';
       ctx.fillText('No keys or potions', barX, iy);
+    }
+    // Permanent power potions under that, in a smaller font so they fit the card's bottom edge.
+    if (p.powers.length) {
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.font = `600 9px ${UI_FONT}`;
+      ctx.fillStyle = '#ffc040';
+      ctx.fillText(this.ellipsize(p.powers.map((k) => POWER_LABELS[k]).join(' · '), w - 24), barX, y + h - 5);
     }
   }
 

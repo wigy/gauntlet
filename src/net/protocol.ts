@@ -102,10 +102,10 @@ export interface LevelInfo {
   tiles: string;
 }
 
-/** [slot, controller, name, hero, x, y, fx, fy, health, score, keys, potions, alive, stunned, dizzy, amulet, amulet seconds, it] */
+/** [slot, controller, name, hero, x, y, fx, fy, health, score, keys, potions, alive, stunned, dizzy, amulet, amulet seconds, it, powers (comma-joined PowerKinds, '' for none)] */
 export type PlayerRow = [
   number, string, string, HeroClass, number, number, number, number, number, number, number, number, 0 | 1,
-  0 | 1, 0 | 1, AmuletKind | '', number, 0 | 1,
+  0 | 1, 0 | 1, AmuletKind | '', number, 0 | 1, string,
 ];
 /** [id, kind, rank, hp (-1 = immortal), x, y, fx, fy, invisible 0/1, stunned 0/1] */
 export type MonsterRow = [number, MonsterKind, number, number, number, number, number, number, 0 | 1, 0 | 1];

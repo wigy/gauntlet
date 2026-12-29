@@ -65,7 +65,23 @@ export const MONSTERS: Record<MonsterKind, MonsterDef> = {
 export const DRAGON_POINTS = 1000;
 
 /** Generator kinds = monster kinds that can be spawned from a generator (Death has its own generator in the original). */
-export type ItemKind = 'food' | 'cider' | 'potion' | 'key' | 'treasure' | 'amulet' | 'poison' | 'it';
+export type ItemKind = 'food' | 'cider' | 'potion' | 'key' | 'treasure' | 'amulet' | 'poison' | 'it' | 'power';
+
+/** Gauntlet II permanent power potions: each can be held once, kept across levels, lost when the hero dies. */
+export type PowerKind = 'armor' | 'magic' | 'shotPower' | 'shotSpeed' | 'fight' | 'speed';
+export const POWERS: readonly PowerKind[] = ['armor', 'magic', 'shotPower', 'shotSpeed', 'fight', 'speed'];
+export const POWER_NAMES: Record<PowerKind, string> = {
+  armor: 'Extra armor', magic: 'Extra magic power', shotPower: 'Extra shot power',
+  shotSpeed: 'Extra shot speed', fight: 'Extra fight power', speed: 'Extra speed',
+};
+/** Added to the hero's armor, capped at POWER_ARMOR_CAP. */
+export const POWER_ARMOR = 0.15;
+export const POWER_ARMOR_CAP = 0.75;
+export const POWER_MAGIC = 1.5;
+export const POWER_SHOT = 1.5;
+export const POWER_SHOT_SPEED = 1.3;
+export const POWER_FIGHT = 2;
+export const POWER_SPEED = 1.15;
 
 /** Gauntlet II amulets: one at a time, for AMULET_TIME seconds. */
 export type AmuletKind = 'invisibility' | 'invulnerability' | 'repulsive' | 'reflect' | 'supershot' | 'transport';

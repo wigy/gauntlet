@@ -114,6 +114,10 @@ describe('Lobby', () => {
     const snap = a.last('state') as Snapshot;
     expect(snap.you).toBe(a.client.id);
     expect(snap.players.map((p) => p[2])).toEqual(['Alice', 'Bob']);
+    expect(snap.players.map((p) => p[18])).toEqual(['', '']);
+    gameOf(a.client).players[0]!.powers.push('armor', 'speed');
+    ticks(4);
+    expect((a.last('state') as Snapshot).players[0][18]).toBe('armor,speed');
     // Items go out once, then only when they change.
     const withItems = a.inbox.filter((m): m is Snapshot => m.t === 'state' && !!m.items);
     expect(withItems).toHaveLength(1);
