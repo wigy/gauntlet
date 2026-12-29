@@ -2,6 +2,7 @@ import { HEROES, MONSTERS } from '../core/defs';
 import type { GameState, Generator, Item, Monster, Player, Shot } from '../core/game';
 import { Tile, mod } from '../core/level';
 import type { LevelData } from '../core/level';
+import { decodeTiles, encodeTiles } from './protocol';
 import type { LevelInfo, Snapshot } from './protocol';
 
 /**
@@ -42,14 +43,14 @@ export class Mirror {
     this.state = 'attract';
     this.you = '';
     this.players = [null, null, null, null];
-    this.setLevel({ number: 0, name: '', width: 1, height: 1, wrapX: false, wrapY: false, tiles: String(Tile.Wall) });
+    this.setLevel({ number: 0, name: '', width: 1, height: 1, wrapX: false, wrapY: false, tiles: encodeTiles([Tile.Wall]) });
   }
 
   setLevel(info: LevelInfo): void {
     this.levelNumber = info.number;
     this.level = {
       name: info.name, style: 'g1', thief: false, width: info.width, height: info.height, wrapX: info.wrapX, wrapY: info.wrapY,
-      tiles: Uint8Array.from(info.tiles, (c) => Number(c)), starts: [], items: [], generators: [], monsters: [],
+      tiles: decodeTiles(info.tiles), starts: [], items: [], generators: [], monsters: [],
     };
     this.monsters = [];
     this.generators = [];

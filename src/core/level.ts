@@ -16,7 +16,7 @@ import type { ItemKind, MonsterKind } from './defs';
  * A level with no starts and no entities (e.g. an imported wall-only map) gets populated by `populate()`.
  */
 
-/** One digit per tile in the network protocol, so there can be at most ten. */
+/** One base-36 character per tile in the network protocol (`encodeTiles`), so there can be at most 36. */
 export const enum Tile {
   Floor = 0,
   Wall = 1,

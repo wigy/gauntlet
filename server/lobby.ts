@@ -3,7 +3,7 @@ import type { HeroClass } from '../src/core/defs';
 import { Game, MAX_PLAYERS, TICK } from '../src/core/game';
 import type { GameEvent, PlayerInput } from '../src/core/game';
 import type { ClientMessage, ItemRow, LevelSetId, LobbyGame, RoomInfo, ServerMessage, Snapshot } from '../src/net/protocol';
-import { cleanName } from '../src/net/protocol';
+import { cleanName, encodeTiles } from '../src/net/protocol';
 import type { LevelLibrary } from './levels';
 import type { PlayerStore } from './store';
 
@@ -379,7 +379,7 @@ export class Lobby {
         client.levelSent = game.levelNumber;
         client.conn.send({
           t: 'level',
-          level: { number: game.levelNumber, name: lvl.name, width: lvl.width, height: lvl.height, wrapX: lvl.wrapX, wrapY: lvl.wrapY, tiles: Array.from(lvl.tiles).join('') },
+          level: { number: game.levelNumber, name: lvl.name, width: lvl.width, height: lvl.height, wrapX: lvl.wrapX, wrapY: lvl.wrapY, tiles: encodeTiles(lvl.tiles) },
         });
       }
       const snap: Snapshot = { t: 'state', state: game.state, you: client.id, time: r3(game.time), players: [], monsters: [], generators: [], shots: [], events };
